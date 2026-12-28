@@ -4,7 +4,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
 <style>:root{--wine:#6b1028;--gold:#c59a45;--ink:#2a1a1e;--line:#d8cdbd}
 *{box-sizing:border-box}body{margin:0;background:#ede8df;color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
-header{background:var(--wine);color:#fbf3e6;text-align:center;padding:16px;border-bottom:3px solid var(--gold)}
+header{background:var(--wine);color:#fbf3e6;text-align:center;padding:16px 8px 0;border-bottom:3px solid var(--gold)}
 h2,h3,.big{font-family:'Libre Caslon Display',Georgia,serif;font-weight:400}header h2{margin:0;font-size:1.9rem}h3{margin:0 0 8px;font-size:1.3rem}
 main{max-width:620px;margin:auto;padding:14px 14px 40px}
 input,select{width:100%;padding:12px;margin:4px 0;font:inherit;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
@@ -13,8 +13,9 @@ button[data-c]{display:flex;justify-content:space-between;width:100%;background:
 section{background:#fbf9f5;border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
 .arche{border:2px solid var(--gold);border-radius:150px 150px 12px 12px;text-align:center;padding-top:38px}.big{font-size:2.7rem}
 .op{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.plus{color:#17663a}.moins{color:#a11d2b}
+nav{display:flex;justify-content:center;margin-top:10px;overflow-x:auto}nav a{color:#fbf3e6;text-decoration:none;padding:9px 11px;border-radius:14px 14px 0 0;white-space:nowrap}nav a[aria-current]{background:#ede8df;color:#2a1a1e;font-weight:600}
 #msg{font-weight:600;color:var(--wine)}</style></head>
-<body><header><h2>Banque de Bordeaux</h2></header><main><p id="msg"></p><div id="v">Chargement…</div></main>
+<body><header><h2>Banque de Bordeaux</h2><nav id="nav"></nav></header><main><p id="msg"></p><div id="v">Chargement…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const URL_SB='https://hedlmivvpsdrxdzudzsu.supabase.co', CLE='sb_publishable_rayWm1MHlHAeEVmDBagSfA_ElF4TLCf';
@@ -40,14 +41,29 @@ async function fiche(c){
  +bloc('Historique',(o||[]).map(ligne).join('')||'Aucune opération.');
 }
 const compte=()=>bloc('Mon accès',champ('neuf','Nouveau mot de passe (8 min.)','password')+btn('mdp','Changer')+btn('sortir','Se déconnecter'));
+const info=(t,d)=>`<div class="op"><span><b>${t}</b><br><small>${d}</small></span></div>`;
+const accueil=()=>bloc('Bienvenue','Votre partenaire financier au cœur de votre vie RP. Pour ouvrir un compte, contactez un conseiller.')
++bloc('Nos comptes',info('Personnel','Salaire, virements, paiements et dépenses du quotidien.')+info('Professionnel','Revenus, dépenses et paiements des clients d’une entreprise.')+info('Épargne','Argent mis de côté pour un projet ou une réserve.'))
++bloc('Nos cartes',info('Classique','Dépenses du quotidien.')+info('Professionnelle','Dépenses liées à une activité.')+info('Premium','Plafonds plus élevés, sur conditions.'))
++bloc('Règles de prêt',info('Un seul prêt à la fois','Les remboursements sont fixés avant le versement.')+info('1er oubli','Le prochain paiement augmente de 10 %.')+info('2e oubli','Tout le reste est dû immédiatement.')+info('Sans paiement','Saisie sur l’épargne, puis passage devant un staff.'))
++'<p><small>Argent fictif du jeu Emergency Hamburg uniquement.</small></p>';
 async function rendu(){
  const {data:{session}}=await sb.auth.getSession();
- if(!session){moi=cible=null;$('v').innerHTML=bloc('Connexion',champ('id','Identifiant')+champ('pw','Mot de passe','password')+btn('entrer','Se connecter'));return}
- const {data}=await sb.from('profils').select('*').eq('id',session.user.id).maybeSingle();
- moi=data;
- if(!moi){$('v').innerHTML='<p>Ce compte n’a pas de profil.</p>'+btn('sortir','Se déconnecter');return}
- if(moi.role==='client'){$('v').innerHTML=await fiche(moi)+compte();return}
+ moi=null;
+ if(session){const {data}=await sb.from('profils').select('*').eq('id',session.user.id).maybeSingle();moi=data}else cible=null;
+ const staff=moi&&moi.role!=='client';
+ const pages=staff?{accueil:'Accueil',gerer:'Clients',banque:'La banque',acces:'Mon accès'}:{accueil:'Accueil',compte:session?'Mon compte':'Connexion'};
+ let p=location.hash.slice(1);if(!pages[p])p='accueil';
+ $('nav').innerHTML=Object.entries(pages).map(([k,t])=>`<a href="#${k}" ${k===p?'aria-current="page"':''}>${t}</a>`).join('');
+ const voir=h=>$('v').innerHTML=h;
+ if(p==='accueil')return voir(accueil());
+ if(!session)return voir(bloc('Connexion',champ('id','Identifiant')+champ('pw','Mot de passe','password')+btn('entrer','Se connecter')));
+ if(!moi)return voir('<p>Ce compte n’a pas de profil.</p>'+btn('sortir','Se déconnecter'));
+ if(p==='compte')return voir(await fiche(moi)+compte());
+ if(p==='acces')return voir(compte());
  const {data:cl}=await sb.from('profils').select('*').eq('role','client').order('nom');
+ if(p==='banque'){const tot=k=>euro((cl||[]).reduce((t,x)=>t+Number(x[k]),0));
+  return voir(bloc('La banque',`Clients : <b>${(cl||[]).length}</b><br>Sur les comptes : <b>${tot('solde')}</b><br>Épargne : <b>${tot('epargne')}</b><br>Prêts en cours : <b>${tot('pret')}</b>`))}
  const c=(cl||[]).find(x=>x.id===cible);
  if(c){
   const m=champ('n','Montant (€)','number');
@@ -57,13 +73,13 @@ async function rendu(){
   +bloc('Carte',liste('tc',['Classique','Professionnelle','Premium'])+btn('carte','Créer la carte'))
   +bloc('Prêt',champ('pm','Montant du prêt (€)','number')+champ('ech','Chaque remboursement (€)','number')+btn('pret','Mettre le prêt')+btn('payer','Encaisser')+btn('oubli','Signaler un oubli'));
   return}
- const tot=k=>euro((cl||[]).reduce((t,x)=>t+Number(x[k]),0));
- $('v').innerHTML=bloc('La banque',`Clients : <b>${(cl||[]).length}</b><br>Sur les comptes : <b>${tot('solde')}</b><br>Épargne : <b>${tot('epargne')}</b><br>Prêts en cours : <b>${tot('pret')}</b>`)
- +bloc('Clients',champ('cherche','Rechercher un nom')+(cl||[]).map(x=>`<button data-c="${x.id}"><span>${esc(x.nom)}</span><span>${euro(x.solde)}</span></button>`).join('')||'Aucun client.')
- +bloc('Créer un compte',champ('nom','Nom RP')+champ('login','Identifiant (lettres et chiffres)')+champ('mdp','Mot de passe provisoire (8 min.)')+liste('type',['Personnel','Professionnel','Épargne'])+(moi.role==='directeur'?'<select id="role"><option value="client">Client</option><option value="conseiller">Conseiller</option></select>':'')+btn('creer','Créer'))+compte();
+
+ voir(bloc('Clients',champ('cherche','Rechercher un nom')+(cl||[]).map(x=>`<button data-c="${x.id}"><span>${esc(x.nom)}</span><span>${euro(x.solde)}</span></button>`).join('')||'Aucun client.')
+ +bloc('Créer un compte',champ('nom','Nom RP')+champ('login','Identifiant (lettres et chiffres)')+champ('mdp','Mot de passe provisoire (8 min.)')+liste('type',['Personnel','Professionnel','Épargne'])+(moi.role==='directeur'?'<select id="role"><option value="client">Client</option><option value="conseiller">Conseiller</option></select>':'')+btn('creer','Créer')));
 }
 async function agir(a){
- if(a==='entrer'){const {error}=await sb.auth.signInWithPassword({email:mail(val('id')),password:val('pw')});return error?'Identifiant ou mot de passe incorrect.':''}
+ if(a==='entrer'){const {data,error}=await sb.auth.signInWithPassword({email:mail(val('id')),password:val('pw')});if(error)return 'Identifiant ou mot de passe incorrect.';
+  const {data:u}=await sb.from('profils').select('role').eq('id',data.user.id).maybeSingle();if(u&&u.role!=='client')history.replaceState(null,'','#gerer');return ''}
  if(a==='sortir'){await sb.auth.signOut();return ''}
  if(a==='retour'){cible=null;return ''}
  if(a==='mdp'){const {error}=await sb.auth.updateUser({password:val('neuf')});return error?error.message:'Mot de passe changé.'}
@@ -92,5 +108,6 @@ document.addEventListener('click',async e=>{
 document.addEventListener('input',e=>{if(e.target.id!=='cherche')return;const q=e.target.value.toLowerCase();
  document.querySelectorAll('[data-c]').forEach(b=>b.style.display=b.firstChild.textContent.toLowerCase().includes(q)?'flex':'none')});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='pw'||e.target.id==='id'))document.querySelector('[data-a=entrer]').click()});
+addEventListener('hashchange',async()=>{cible=null;await rendu();dire('')});
 rendu();
 </script></body></html>
