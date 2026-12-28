@@ -61,7 +61,7 @@ async function rendu(){
  $('nav').innerHTML=Object.entries(pages).map(([k,t])=>`<a href="#${k}" ${k===p?'aria-current="page"':''}>${t}</a>`).join('');
  const voir=h=>$('v').innerHTML=h;
  if(p==='accueil')return voir(accueil());
- if(!session)return voir(bloc('Connexion',champ('id','Identifiant')+champ('pw','Mot de passe','password')+btn('entrer','Se connecter')));
+ if(!session)return voir(bloc('Connexion',champ('id','Identifiant')+champ('pw','Mot de passe','password')+btn('entrer','Se connecter')+'<p><small>Mot de passe oublié ? Ouvrez un ticket sur le Discord.</small></p>'));
  if(!moi)return voir('<p>Ce compte n’a pas de profil.</p>'+btn('sortir','Se déconnecter'));
  if(p==='compte'){
   const {data:d}=await sb.from('attente').select('*').eq('client',moi.id);
@@ -82,7 +82,7 @@ async function rendu(){
  const c=(cl||[]).find(x=>x.id===cible);
  if(c){
   const m=champ('n','Montant (€)','number');
-  $('v').innerHTML=btn('retour','Retour')+await fiche(c)+(moi.role==='directeur'?bloc('Gestion du compte',c.ferme?btn('rouvrir','Rouvrir le compte'):btn('fermer','Fermer le compte')):'')
+  $('v').innerHTML=btn('retour','Retour')+await fiche(c)+(moi.role==='directeur'?bloc('Gestion du compte',c.ferme?btn('rouvrir','Rouvrir le compte'):btn('fermer','Fermer le compte'))+bloc('Mot de passe oublié',champ('nmdp','Mot de passe provisoire (8 min.)')+btn('reinit','Remplacer le mot de passe')):'')
   +bloc('Argent',m+btn('depot','Déposer')+btn('retrait','Retirer')+btn('epargner','Vers l’épargne')+btn('reprendre','Reprendre l’épargne'))
   +bloc('Virement',champ('dest','Identifiant du destinataire')+champ('vm','Montant (€)','number')+btn('virer','Envoyer'))
   +bloc('Carte',liste('tc',['Classique','Professionnelle','Premium'])+btn('carte','Créer la carte'))
@@ -93,6 +93,8 @@ async function rendu(){
  +bloc('Créer un compte',champ('nom','Nom RP')+champ('login','Identifiant (lettres et chiffres)')+champ('mdp','Mot de passe provisoire (8 min.)')+liste('type',['Personnel','Professionnel','Épargne'])+(moi.role==='directeur'?'<select id="role"><option value="client">Client</option><option value="conseiller">Conseiller</option></select>':'')+btn('creer','Créer')));
 }
 async function agir(a){
+ if(a==='reinit'){if(!confirm('Remplacer le mot de passe de ce client ?'))return '';
+  const {data,error}=await sb.rpc('nouveau_mdp',{cible,mdp:val('nmdp')});return error?'Erreur : '+error.message:data}
  if(a==='dcarte'||a==='dpret'){const p=a==='dcarte'?{p_action:'carte',choix:val('dc')}:{p_action:'pret',n:Math.floor(+val('dp')),m:Math.floor(+val('de'))};
   const {data,error}=await sb.rpc('demander',p);return error?'Erreur : '+error.message:data}
  if(a==='fermer'||a==='rouvrir'){if(a==='fermer'&&!confirm('Fermer ce compte ?'))return '';
