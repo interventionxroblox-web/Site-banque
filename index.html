@@ -14,6 +14,9 @@ section{background:#fbf9f5;border:1px solid var(--line);border-radius:12px;paddi
 .arche{border:2px solid var(--gold);border-radius:150px 150px 12px 12px;text-align:center;padding-top:38px}.big{font-size:2.7rem}
 .op{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.plus{color:#17663a}.moins{color:#a11d2b}
 nav{display:flex;justify-content:center;flex-wrap:wrap;margin-top:10px}nav a{color:#fbf3e6;text-decoration:none;padding:9px 11px;border-radius:14px 14px 0 0;white-space:nowrap}nav a[aria-current]{background:#ede8df;color:#2a1a1e;font-weight:600}
+.carte{aspect-ratio:1.586;max-width:340px;margin:12px auto;border-radius:16px;padding:18px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(135deg,#8d1c3a,#3f0716);box-shadow:0 8px 20px #0004}
+.carte.Professionnelle{background:linear-gradient(135deg,#34506b,#101c2b)}.carte.Premium{background:linear-gradient(135deg,#c59a45,#5c4012)}
+.puce{width:42px;height:30px;border-radius:6px;background:#e6c675}.num{font-size:1.25rem;letter-spacing:2px}
 #msg{font-weight:600;color:var(--wine)}</style></head>
 <body><header><h2>Banque de Bordeaux</h2><nav id="nav"></nav></header><main><p id="msg"></p><div id="v">Chargement…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -36,6 +39,7 @@ async function fiche(c){
  const {data:o}=await sb.from('ops').select('*').eq('client',c.id).order('id',{ascending:false}).limit(30);
  const ligne=x=>`<div class="op"><span>${esc(x.texte)}<br><small>${new Date(x.cree).toLocaleDateString('fr-FR')}</small></span><b class="${x.montant>0?'plus':'moins'}">${x.montant>0?'+':''}${euro(x.montant)}</b></div>`;
  return `<section class="arche"><h3>${esc(c.nom)}</h3><small>Solde disponible</small><div class="big">${euro(c.solde)}</div>Épargne : ${euro(c.epargne)}</section>`
+ +(c.ferme?bloc('Compte fermé','Plus aucune opération n’est possible sur ce compte.'):c.carte?`<div class="carte ${esc(c.carte)}"><div>Banque de Bordeaux · ${esc(c.carte)}</div><div class="puce"></div><div class="num">BDB •••• •••• ${String(c.numero).padStart(4,'0')}</div><div>${esc(c.nom.toUpperCase())}</div></div>`:'')
  +bloc('Mon compte'.replace('Mon ','Le '),`Numéro : <b>BDB-${String(c.numero).padStart(4,'0')}</b><br>Identifiant : ${esc(c.login)}<br>Type : ${esc(c.type)}<br>Carte : ${esc(c.carte||'aucune')}`)
  +bloc('Prêt',c.pret?`Reste à rembourser : <b>${euro(c.pret)}</b><br>Prochain paiement : ${euro(c.ech)}<br>Oublis : ${c.oublis} sur 2`:'Aucun prêt en cours.')
  +bloc('Historique',(o||[]).map(ligne).join('')||'Aucune opération.');
@@ -59,7 +63,10 @@ async function rendu(){
  if(p==='accueil')return voir(accueil());
  if(!session)return voir(bloc('Connexion',champ('id','Identifiant')+champ('pw','Mot de passe','password')+btn('entrer','Se connecter')));
  if(!moi)return voir('<p>Ce compte n’a pas de profil.</p>'+btn('sortir','Se déconnecter'));
- if(p==='compte')return voir(await fiche(moi)+compte());
+ if(p==='compte'){
+  const {data:d}=await sb.from('attente').select('*').eq('client',moi.id);
+  const attend=(d||[]).map(x=>`<p>En attente : ${x.action==='pret'?'prêt de '+euro(x.n):x.action==='carte'?'carte '+esc(x.choix):'opération'}</p>`).join('');
+  return voir(await fiche(moi)+(moi.ferme?'':bloc('Faire une demande',attend+liste('dc',['Classique','Professionnelle','Premium'])+btn('dcarte','Demander cette carte')+champ('dp','Montant du prêt (€)','number')+champ('de','Chaque remboursement (€)','number')+btn('dpret','Demander un prêt')))+compte())}
  if(p==='acces')return voir(compte());
  const {data:cl}=await sb.from('profils').select('*').eq('role','client').order('nom');
  if(p==='valider'){
@@ -68,24 +75,28 @@ async function rendu(){
   const noms={depot:'Dépôt',retrait:'Retrait',epargner:'Vers l’épargne',reprendre:'Reprise d’épargne',virer:'Virement',carte:'Carte',pret:'Prêt',payer:'Remboursement',oubli:'Oubli de remboursement'};
   const ligne=x=>{const c=(cl||[]).find(k=>k.id===x.client);
    const det=(x.n>0?' de '+euro(x.n):'')+(x.action==='virer'?' vers '+esc(x.choix):x.action==='carte'?' '+esc(x.choix):x.action==='pret'?', remboursement '+euro(x.m):'');
-   return `<div class="op"><span><b>${esc(noms[x.action]||x.action)}</b>${det}<br><small>${esc(c?c.nom:'?')}, ${new Date(x.cree).toLocaleString('fr-FR')}</small></span></div>`+(moi.role==='directeur'?btn('oui:'+x.id,'Accepter')+btn('non:'+x.id,'Refuser'):'')};
+   return `<div class="op"><span><b>${esc(noms[x.action]||x.action)}</b>${det}<br><small>${x.par===x.client?'Demande du client ':''}${esc(c?c.nom:'?')}, ${new Date(x.cree).toLocaleString('fr-FR')}</small></span></div>`+(moi.role==='directeur'?btn('oui:'+x.id,'Accepter')+btn('non:'+x.id,'Refuser'):'')};
   return voir(bloc('En attente',(d||[]).map(ligne).join('')||'Aucune demande.'))}
  if(p==='banque'){const tot=k=>euro((cl||[]).reduce((t,x)=>t+Number(x[k]),0));
   return voir(bloc('La banque',`Clients : <b>${(cl||[]).length}</b><br>Sur les comptes : <b>${tot('solde')}</b><br>Épargne : <b>${tot('epargne')}</b><br>Prêts en cours : <b>${tot('pret')}</b>`))}
  const c=(cl||[]).find(x=>x.id===cible);
  if(c){
   const m=champ('n','Montant (€)','number');
-  $('v').innerHTML=btn('retour','Retour')+await fiche(c)
+  $('v').innerHTML=btn('retour','Retour')+await fiche(c)+(moi.role==='directeur'?bloc('Gestion du compte',c.ferme?btn('rouvrir','Rouvrir le compte'):btn('fermer','Fermer le compte')):'')
   +bloc('Argent',m+btn('depot','Déposer')+btn('retrait','Retirer')+btn('epargner','Vers l’épargne')+btn('reprendre','Reprendre l’épargne'))
   +bloc('Virement',champ('dest','Identifiant du destinataire')+champ('vm','Montant (€)','number')+btn('virer','Envoyer'))
   +bloc('Carte',liste('tc',['Classique','Professionnelle','Premium'])+btn('carte','Créer la carte'))
   +bloc('Prêt',champ('pm','Montant du prêt (€)','number')+champ('ech','Chaque remboursement (€)','number')+btn('pret','Mettre le prêt')+btn('payer','Encaisser')+btn('oubli','Signaler un oubli'));
   return}
 
- voir(bloc('Clients',champ('cherche','Rechercher un nom')+(cl||[]).map(x=>`<button data-c="${x.id}"><span>${esc(x.nom)}</span><span>${euro(x.solde)}</span></button>`).join('')||'Aucun client.')
+ voir(bloc('Clients',champ('cherche','Rechercher un nom')+(cl||[]).map(x=>`<button data-c="${x.id}"><span>${esc(x.nom)}${x.ferme?' (fermé)':''}</span><span>${euro(x.solde)}</span></button>`).join('')||'Aucun client.')
  +bloc('Créer un compte',champ('nom','Nom RP')+champ('login','Identifiant (lettres et chiffres)')+champ('mdp','Mot de passe provisoire (8 min.)')+liste('type',['Personnel','Professionnel','Épargne'])+(moi.role==='directeur'?'<select id="role"><option value="client">Client</option><option value="conseiller">Conseiller</option></select>':'')+btn('creer','Créer')));
 }
 async function agir(a){
+ if(a==='dcarte'||a==='dpret'){const p=a==='dcarte'?{p_action:'carte',choix:val('dc')}:{p_action:'pret',n:Math.floor(+val('dp')),m:Math.floor(+val('de'))};
+  const {data,error}=await sb.rpc('demander',p);return error?'Erreur : '+error.message:data}
+ if(a==='fermer'||a==='rouvrir'){if(a==='fermer'&&!confirm('Fermer ce compte ?'))return '';
+  const {data,error}=await sb.rpc('fermer',{cible,etat:a==='fermer'});return error?'Erreur : '+error.message:data}
  if(/^(oui|non):/.test(a)){const [o,i]=a.split(':');const {data,error}=await sb.rpc('valider',{demande:+i,ok:o==='oui'});return error?'Erreur : '+error.message:data}
  if(a==='entrer'){const {data,error}=await sb.auth.signInWithPassword({email:mail(val('id')),password:val('pw')});if(error)return 'Identifiant ou mot de passe incorrect.';
   const {data:u}=await sb.from('profils').select('role').eq('id',data.user.id).maybeSingle();if(u&&u.role!=='client')history.replaceState(null,'','#gerer');return ''}
