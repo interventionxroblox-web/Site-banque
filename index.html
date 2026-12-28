@@ -52,7 +52,7 @@ async function rendu(){
  moi=null;
  if(session){const {data}=await sb.from('profils').select('*').eq('id',session.user.id).maybeSingle();moi=data}else cible=null;
  const staff=moi&&moi.role!=='client';
- const pages=staff?{accueil:'Accueil',gerer:'Clients',banque:'La banque',acces:'Mon accès'}:{accueil:'Accueil',compte:session?'Mon compte':'Connexion'};
+ const pages=staff?{accueil:'Accueil',gerer:'Clients',banque:'La banque',valider:moi.role==='directeur'?'Validations':'En attente',acces:'Mon accès'}:{accueil:'Accueil',compte:session?'Mon compte':'Connexion'};
  let p=location.hash.slice(1);if(!pages[p])p='accueil';
  $('nav').innerHTML=Object.entries(pages).map(([k,t])=>`<a href="#${k}" ${k===p?'aria-current="page"':''}>${t}</a>`).join('');
  const voir=h=>$('v').innerHTML=h;
@@ -62,6 +62,14 @@ async function rendu(){
  if(p==='compte')return voir(await fiche(moi)+compte());
  if(p==='acces')return voir(compte());
  const {data:cl}=await sb.from('profils').select('*').eq('role','client').order('nom');
+ if(p==='valider'){
+  const {data:d,error}=await sb.from('attente').select('*').order('id');
+  if(error)return voir(bloc('Validations','Lancez d’abord validation.sql dans Supabase.'));
+  const noms={depot:'Dépôt',retrait:'Retrait',epargner:'Vers l’épargne',reprendre:'Reprise d’épargne',virer:'Virement',carte:'Carte',pret:'Prêt',payer:'Remboursement',oubli:'Oubli de remboursement'};
+  const ligne=x=>{const c=(cl||[]).find(k=>k.id===x.client);
+   const det=(x.n>0?' de '+euro(x.n):'')+(x.action==='virer'?' vers '+esc(x.choix):x.action==='carte'?' '+esc(x.choix):x.action==='pret'?', remboursement '+euro(x.m):'');
+   return `<div class="op"><span><b>${esc(noms[x.action]||x.action)}</b>${det}<br><small>${esc(c?c.nom:'?')}, ${new Date(x.cree).toLocaleString('fr-FR')}</small></span></div>`+(moi.role==='directeur'?btn('oui:'+x.id,'Accepter')+btn('non:'+x.id,'Refuser'):'')};
+  return voir(bloc('En attente',(d||[]).map(ligne).join('')||'Aucune demande.'))}
  if(p==='banque'){const tot=k=>euro((cl||[]).reduce((t,x)=>t+Number(x[k]),0));
   return voir(bloc('La banque',`Clients : <b>${(cl||[]).length}</b><br>Sur les comptes : <b>${tot('solde')}</b><br>Épargne : <b>${tot('epargne')}</b><br>Prêts en cours : <b>${tot('pret')}</b>`))}
  const c=(cl||[]).find(x=>x.id===cible);
@@ -78,6 +86,7 @@ async function rendu(){
  +bloc('Créer un compte',champ('nom','Nom RP')+champ('login','Identifiant (lettres et chiffres)')+champ('mdp','Mot de passe provisoire (8 min.)')+liste('type',['Personnel','Professionnel','Épargne'])+(moi.role==='directeur'?'<select id="role"><option value="client">Client</option><option value="conseiller">Conseiller</option></select>':'')+btn('creer','Créer')));
 }
 async function agir(a){
+ if(/^(oui|non):/.test(a)){const [o,i]=a.split(':');const {data,error}=await sb.rpc('valider',{demande:+i,ok:o==='oui'});return error?'Erreur : '+error.message:data}
  if(a==='entrer'){const {data,error}=await sb.auth.signInWithPassword({email:mail(val('id')),password:val('pw')});if(error)return 'Identifiant ou mot de passe incorrect.';
   const {data:u}=await sb.from('profils').select('role').eq('id',data.user.id).maybeSingle();if(u&&u.role!=='client')history.replaceState(null,'','#gerer');return ''}
  if(a==='sortir'){await sb.auth.signOut();return ''}
